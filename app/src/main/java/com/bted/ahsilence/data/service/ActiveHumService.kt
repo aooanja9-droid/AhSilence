@@ -52,10 +52,10 @@ class ActiveHumService : Service() {
                     }
                     sendEngineState(started)
                     if (started) {
-                        while (serviceScope.isActive && engine.isRunning()) {
+                        while (isActive && engine.isRunning()) {
                             delay(400)
                         }
-                        if (serviceScope.isActive) {
+                        if (isActive) {
                             sendEngineState(false)
                             withContext(Dispatchers.Main) {
                                 stopForeground(STOP_FOREGROUND_REMOVE)
