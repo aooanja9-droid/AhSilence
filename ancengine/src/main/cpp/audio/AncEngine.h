@@ -19,6 +19,7 @@ public:
 
     oboe::Result start() override;
     oboe::Result stop() override;
+    bool isRunning() const noexcept { return mIsRunning.load(std::memory_order_acquire); }
     void setTargetFrequency(float frequencyHz) noexcept;
     void updateParameters(float gainPercent, float phaseDegrees) noexcept;
 
