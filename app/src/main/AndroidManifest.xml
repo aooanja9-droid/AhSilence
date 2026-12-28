@@ -10,6 +10,7 @@
 
     <!-- API 34+ requirement: Explicitly declare the type of foreground service -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
 
     <!-- API 33+ requirement: Explicitly ask to post the persistent shield notification -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
@@ -36,12 +37,12 @@
             </intent-filter>
         </activity>
 
-        <!-- This will act as the OS shield for the pure Kotlin audio engine. -->
+        <!-- Keeps microphone capture and audio output alive while the service is active. -->
         <service
             android:name=".data.service.ActiveHumService"
             android:enabled="true"
             android:exported="false"
-            android:foregroundServiceType="microphone" />
+            android:foregroundServiceType="microphone|mediaPlayback" />
 
     </application>
 
