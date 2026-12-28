@@ -5,7 +5,7 @@
   <p><strong>Silence the ambient hum. Find your perfect quiet.</strong></p>
 
   <p>
-    <a href="https://kotlinlang.org"><img src="https://img.shields.io/badge/Kotlin-2.0.21-7F52FF?style=flat-square&logo=kotlin" alt="Kotlin"></a>
+    <a href="https://kotlinlang.org"><img src="https://img.shields.io/badge/Kotlin-2.2.20-7F52FF?style=flat-square&logo=kotlin" alt="Kotlin"></a>
     <a href="https://developer.android.com"><img src="https://img.shields.io/badge/Android_API-26%2B-3DDC84?style=flat-square&logo=android" alt="API Level"></a>
     <img src="https://img.shields.io/badge/Architecture-MVVM%20%7C%20Clean-blue?style=flat-square" alt="Architecture">
     <img src="https://img.shields.io/badge/DSP-Fast_Fourier-orange?style=flat-square" alt="DSP">
@@ -173,7 +173,7 @@ gradle installDebug
 
 | Layer | Technology |
 |---|---|
-| Language | Kotlin 2.0.21 |
+| Language | Kotlin 2.2.20 |
 | UI | Jetpack Compose (Material 3) |
 | State | StateFlow + ViewModel |
 | Audio Capture | `AudioRecord` (PCM 16-bit, 44.1kHz) |
