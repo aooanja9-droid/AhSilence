@@ -127,6 +127,10 @@ app/src/main/java/com/bted/ahsilence/
 │       └── Type.kt
 │
 └── MainActivity.kt                      # Entry point
+
+ancengine/src/main/
+├── cpp/                                  # Oboe device I/O and JNI bridge
+└── rust/                                 # Rust real-time DSP static library
 ```
 
 ---
@@ -160,7 +164,7 @@ cd ahsilence
 
 ```bash
 # Install on connected device
-./gradlew installDebug
+gradle installDebug
 ```
 
 ---
