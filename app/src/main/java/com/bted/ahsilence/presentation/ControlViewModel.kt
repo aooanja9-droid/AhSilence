@@ -78,22 +78,8 @@ class ControlViewModel : ViewModel() {
         )
     }
 
-    fun togglePowerStatus(): Boolean {
-        var isNowOn = false
-        _state.update { currentState ->
-            isNowOn = !currentState.isEmitting
-            AppLogger.d("ViewModel: User toggled power. Emitting state is now: $isNowOn")
-            currentState.copy(isEmitting = isNowOn)
-        }
-        return isNowOn
-    }
-
     fun setPowerStatus(active: Boolean) {
         _state.update { it.copy(isEmitting = active) }
     }
 
-    override fun onCleared() {
-        // The foreground service, not the Activity-scoped ViewModel, owns audio playback.
-        super.onCleared()
-    }
 }
