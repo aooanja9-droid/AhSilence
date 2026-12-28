@@ -1,7 +1,10 @@
 package com.bted.ahsilence
 
 import android.Manifest
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -33,9 +36,38 @@ class MainActivity : ComponentActivity() {
     ) { permissions ->
         val audioGranted = permissions[Manifest.permission.RECORD_AUDIO] ?: false
         if (!audioGranted) {
-            // In a production app, you would show a clean UI error state here
-            // explaining that the app physically cannot cancel noise without the mic.
+            viewModel.setPowerStatus(false)
+        } else {
+            viewModel.analyzeEnvironment()
         }
+    }
+
+    private val engineStateReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            val active = intent?.getBooleanExtra(AudioConstants.EXTRA_ENGINE_ACTIVE, false) ?: false
+            viewModel.setPowerStatus(active)
+        }
+    }
+
+    private var engineReceiverRegistered = false
+
+    override fun onStart() {
+        super.onStart()
+        ContextCompat.registerReceiver(
+            this,
+            engineStateReceiver,
+            IntentFilter(AudioConstants.ACTION_ENGINE_STATE),
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
+        engineReceiverRegistered = true
+    }
+
+    override fun onStop() {
+        if (engineReceiverRegistered) {
+            unregisterReceiver(engineStateReceiver)
+            engineReceiverRegistered = false
+        }
+        super.onStop()
     }
 
     // ==========================================
@@ -59,14 +91,7 @@ class MainActivity : ComponentActivity() {
                     state = uiState,
                     onPhaseChanged = { newPhase -> viewModel.updatePhase(newPhase) },
                     onAmplitudeChanged = { newAmp -> viewModel.updateAmplitude(newAmp) },
-                    onTogglePower = {
-                        val isNowEmitting = viewModel.togglePowerStatus()
-                        if (isNowEmitting) {
-                            startAcousticService()
-                        } else {
-                            stopAcousticService()
-                        }
-                    }
+                    onTogglePower = { onPowerToggle() }
                 )
             }
         }
@@ -80,16 +105,36 @@ class MainActivity : ComponentActivity() {
      * Fires the intent to ignite the Foreground Service, putting the OS shield up
      * so Android doesn't kill your DSP loop.
      */
+    private fun onPowerToggle() {
+        val isNowEmitting = viewModel.togglePowerStatus()
+        if (isNowEmitting) {
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                viewModel.setPowerStatus(false)
+                requestRequiredPermissions()
+                return
+            }
+            startAcousticService()
+        } else {
+            stopAcousticService()
+        }
+    }
+
     private fun startAcousticService() {
         val intent = Intent(this, ActiveHumService::class.java).apply {
             action = AudioConstants.ACTION_START
         }
 
         // Android O+ requires startForegroundService to guarantee the notification displays
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            startForegroundService(intent)
-        } else {
-            startService(intent)
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                startForegroundService(intent)
+            } else {
+                startService(intent)
+            }
+        } catch (_: SecurityException) {
+            viewModel.setPowerStatus(false)
+        } catch (_: IllegalStateException) {
+            viewModel.setPowerStatus(false)
         }
     }
 
