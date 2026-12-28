@@ -111,8 +111,10 @@ impl Dsp {
             let error = if input[i].is_finite() { input[i] } else { 0.0 };
             let power = filtered_cos * filtered_cos + filtered_sin * filtered_sin + EPSILON;
             let mu = state.step_size / power;
-            state.weights[0] = (0.99999 * state.weights[0] - mu * error * filtered_cos).clamp(-2.0, 2.0);
-            state.weights[1] = (0.99999 * state.weights[1] - mu * error * filtered_sin).clamp(-2.0, 2.0);
+            let next_cos = 0.99999 * state.weights[0] - mu * error * filtered_cos;
+            let next_sin = 0.99999 * state.weights[1] - mu * error * filtered_sin;
+            state.weights[0] = if next_cos.is_finite() { next_cos.clamp(-2.0, 2.0) } else { 0.0 };
+            state.weights[1] = if next_sin.is_finite() { next_sin.clamp(-2.0, 2.0) } else { 0.0 };
             state.phase = (state.phase + increment).rem_euclid(TABLE_SIZE as f64);
         }
         output[frames..].fill(0.0);
@@ -237,6 +239,18 @@ mod tests {
             assert_eq!(state.weights, [0.0; 2]);
             assert!(state.history_cos.iter().all(|v| *v == 0.0));
         }
+    }
+
+    #[test]
+    fn extreme_input_cannot_poison_adaptive_weights() {
+        let dsp = Dsp::new(48_000.0);
+        dsp.params.frequency_bits.store(100.0f32.to_bits(), Ordering::Relaxed);
+        let input = [f32::MAX; 2048];
+        let mut output = [0.0; 2048];
+        dsp.process(&input, &mut output);
+        let state = unsafe { &*dsp.state.get() };
+        assert!(state.weights.iter().all(|v| v.is_finite()));
+        assert!(output.iter().all(|v| v.is_finite() && v.abs() <= MAX_OUTPUT));
     }
 
     #[test]
