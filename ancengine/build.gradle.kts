@@ -8,6 +8,7 @@ plugins {
 val rustOutput = layout.buildDirectory.dir("rustJniLibs")
 val compileRustDsp by tasks.registering(Exec::class) {
     workingDir(layout.projectDirectory.dir("src/main/rust"))
+    environment("CARGO_TARGET_DIR", layout.buildDirectory.dir("cargo-target").get().asFile.absolutePath)
     commandLine(
         "cargo", "ndk",
         "-t", "arm64-v8a",
