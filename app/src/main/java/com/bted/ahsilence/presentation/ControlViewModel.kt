@@ -84,9 +84,12 @@ class ControlViewModel : ViewModel() {
         return isNowOn
     }
 
+    fun setPowerStatus(active: Boolean) {
+        _state.update { it.copy(isEmitting = active) }
+    }
+
     override fun onCleared() {
-        engine.stop()
-        engine.release()
+        // The foreground service, not the Activity-scoped ViewModel, owns audio playback.
         super.onCleared()
     }
 }
