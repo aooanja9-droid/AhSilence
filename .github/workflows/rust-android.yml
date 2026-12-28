@@ -29,7 +29,7 @@ jobs:
         run: cargo install cargo-ndk --locked
 
       - name: Run Rust DSP tests
-        run: cargo test --manifest-path ancengine/src/main/rust/Cargo.toml
+        run: cargo test --locked --manifest-path ancengine/src/main/rust/Cargo.toml
 
       - name: Set up Java
         uses: actions/setup-java@v4
