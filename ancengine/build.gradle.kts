@@ -5,20 +5,19 @@ plugins {
     alias(libs.plugins.kotlin.android)
 }
 
-val rustOutput = layout.buildDirectory.dir("rustJniLibs")
+val rustTargetDir = layout.buildDirectory.dir("cargo-target")
 val compileRustDsp by tasks.registering(Exec::class) {
     workingDir(layout.projectDirectory.dir("src/main/rust"))
-    environment("CARGO_TARGET_DIR", layout.buildDirectory.dir("cargo-target").get().asFile.absolutePath)
+    environment("CARGO_TARGET_DIR", rustTargetDir.get().asFile.absolutePath)
     commandLine(
         "cargo", "ndk",
         "-t", "arm64-v8a",
         "-t", "armeabi-v7a",
         "-t", "x86_64",
-        "-o", rustOutput.get().asFile.absolutePath,
         "build", "--release"
     )
     inputs.dir(layout.projectDirectory.dir("src/main/rust"))
-    outputs.dir(rustOutput)
+    outputs.dir(rustTargetDir)
 }
 
 tasks.named("preBuild").configure {
