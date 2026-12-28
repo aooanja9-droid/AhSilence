@@ -2,7 +2,6 @@ package com.bted.ahsilence.data.engine
 
 import kotlin.math.PI
 import kotlin.math.cos
-import kotlin.math.ln
 import kotlin.math.sin
 
 class FastFourier(private val bufferSize: Int, private val sampleRate: Int) {
