@@ -22,14 +22,13 @@ import kotlinx.coroutines.sync.withLock
  *     Kotlin/IO because it runs BEFORE the real-time loop starts and is
  *     not latency-critical.
  *  2. Marshalling UI parameter changes down to the native engine.
- * Every per-sample DSP operation now happens in C++, driven directly by
+ * Every per-sample DSP operation now happens in Rust, driven directly by
  * Oboe's own high-priority audio callback thread -- there is no longer a
  * Kotlin coroutine in the hot path at all, which is what removes the
  * 20-50ms of JVM/AudioTrack scheduling latency this class used to have.
  *
  * NOTE: this adds a native lifecycle that the old class didn't have.
- * Call [release] when whatever owns this adapter is torn down (e.g. from
- * a ViewModel's onCleared()), or the native AncEngine instance will leak.
+ * The foreground service owns the native lifecycle; the ViewModel must not release it.
  */
 class NativeAudioDSP : AudioEngine {
 
@@ -167,26 +166,6 @@ class NativeAudioDSP : AudioEngine {
     override fun updateParameters(amplitudePercentage: Float, phaseDegrees: Float) {
         if (nativeHandle != 0L) {
             nativeUpdateParameters(nativeHandle, amplitudePercentage, phaseDegrees)
-        }
-    }
-
-    override fun stop() {
-        if (nativeHandle != 0L) {
-            nativeStop(nativeHandle)
-        }
-    }
-
-    /** Frees the native AncEngine. See the class-level NOTE above. */
-    override fun release() {
-        if (nativeHandle != 0L) {
-            nativeDestroy(nativeHandle)
-            nativeHandle = 0L
-        }
-    }
-
-    private fun ensureEngineCreated() {
-        if (nativeHandle == 0L) {
-            nativeHandle = nativeCreate(preferredSampleRate)
         }
     }
 
