@@ -74,6 +74,17 @@ oboe::Result AncEngine::start() {
     }
 
     setInputStream(mInputStream.get());
+
+    // Estimate the digital round-trip delay from the negotiated input/output buffers.
+    // This replaces a fixed delay guess; acoustic response still varies by device and route.
+    const int32_t outputBufferFrames = mOutputStream->getBufferSizeInFrames();
+    const int32_t inputBufferFrames = mInputStream->getBufferSizeInFrames();
+    int32_t estimatedDelay = outputBufferFrames + inputBufferFrames;
+    if (estimatedDelay <= 0) estimatedDelay = 200;
+    estimatedDelay = std::clamp(estimatedDelay, 1, 511);
+    ah_dsp_set_path_delay(mDsp, static_cast<unsigned int>(estimatedDelay));
+    LOGI("Estimated secondary-path buffer delay: %d frames", estimatedDelay);
+
     mIsRunning.store(true, std::memory_order_release);
     result = oboe::FullDuplexStream::start();
     if (result != oboe::Result::OK) {
