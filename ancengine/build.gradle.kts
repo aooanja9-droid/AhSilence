@@ -1,6 +1,27 @@
+import org.gradle.api.tasks.Exec
+
 plugins {
     alias(libs.plugins.android.library)
     alias(libs.plugins.kotlin.android)
+}
+
+val rustOutput = layout.buildDirectory.dir("rustJniLibs")
+val compileRustDsp by tasks.registering(Exec::class) {
+    workingDir(layout.projectDirectory.dir("src/main/rust"))
+    commandLine(
+        "cargo", "ndk",
+        "-t", "arm64-v8a",
+        "-t", "armeabi-v7a",
+        "-t", "x86_64",
+        "-o", rustOutput.get().asFile.absolutePath,
+        "build", "--release"
+    )
+    inputs.dir(layout.projectDirectory.dir("src/main/rust"))
+    outputs.dir(rustOutput)
+}
+
+tasks.named("preBuild").configure {
+    dependsOn(compileRustDsp)
 }
 
 android {
@@ -10,7 +31,6 @@ android {
 
     defaultConfig {
         minSdk = libs.versions.minSdk.get().toInt()
-
         externalNativeBuild {
             cmake {
                 arguments("-DANDROID_STL=c++_shared")
@@ -40,6 +60,5 @@ android {
 }
 
 dependencies {
-    // Oboe is consumed as a prefab package for the native C++ layer
     implementation(libs.oboe)
 }
