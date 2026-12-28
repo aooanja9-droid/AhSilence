@@ -53,9 +53,14 @@ class NativeAudioDSP : AudioEngine {
         withContext(Dispatchers.IO) {
             ensureEngineCreated()
             val scanSeconds = durationSeconds.coerceIn(1, 30)
-            val minBufferSize = AudioRecord.getMinBufferSize(
-                preferredSampleRate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT
-            )
+            val minBufferSize = try {
+                AudioRecord.getMinBufferSize(
+                    preferredSampleRate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT
+                )
+            } catch (error: Exception) {
+                AppLogger.e("Unable to query microphone buffer size: ${error.message}")
+                return@withContext 0f
+            }
             if (minBufferSize <= 0) {
                 AppLogger.e("AudioRecord: Invalid buffer size for sample rate $preferredSampleRate")
                 return@withContext 0f
