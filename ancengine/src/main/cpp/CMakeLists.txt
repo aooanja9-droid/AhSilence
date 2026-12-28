@@ -6,28 +6,22 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-# --- Release-only optimization for the DSP hot path -------------------------
-# -O3 + loop unrolling for the tight per-sample oscillator/FxLMS loops.
-# -fno-math-errno drops errno bookkeeping from libm calls (safe: nothing here
-# ever checks errno).
-#
-# Deliberately NOT using -ffast-math: it permits reordering and flushing of
-# small floating-point values -- including legitimate near-zero adaptive
-# weights -- in ways that make convergence behavior harder to reason about
-# and reproduce while debugging. Denormals are instead handled explicitly via
-# the leaky term + epsilon floor inside FxLmsFilter.
-set(CMAKE_CXX_FLAGS_RELEASE "${CMAKE_CXX_FLAGS_RELEASE} -O3 -funroll-loops -fno-math-errno")
+set(CMAKE_CXX_FLAGS_RELEASE "${CMAKE_CXX_FLAGS_RELEASE} -O3 -fno-math-errno")
 
-# Oboe is consumed as a prefab package from Google Maven (see the note below
-# this file for the two lines your module's build.gradle needs).
 find_package(oboe REQUIRED CONFIG)
 
+set(RUST_DSP_LIB "${CMAKE_CURRENT_SOURCE_DIR}/../../../build/rustJniLibs/${ANDROID_ABI}/libahsilence_dsp.a")
+if(NOT EXISTS "${RUST_DSP_LIB}")
+    message(FATAL_ERROR "Rust DSP library not found at ${RUST_DSP_LIB}. Run the Gradle compileRustDsp task first.")
+endif()
+
+add_library(ahsilence_dsp STATIC IMPORTED GLOBAL)
+set_target_properties(ahsilence_dsp PROPERTIES IMPORTED_LOCATION "${RUST_DSP_LIB}")
+
 add_library(ancengine SHARED
-        dsp/Oscillator.h
-        dsp/FxLmsFilter.h
-        dsp/SecondaryPathModel.h
         audio/AncEngine.h
         audio/AncEngine.cpp
+        dsp/rust_dsp.h
         jni/native_bridge.cpp
 )
 
@@ -35,21 +29,10 @@ target_include_directories(ancengine PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 
 target_link_libraries(ancengine
         PRIVATE
+        ahsilence_dsp
         oboe::oboe
         android
         log
+        dl
+        m
 )
-
-# ------------------------------------------------------------------------
-# Companion build.gradle(.kts) changes (Oboe is not vendored by this file):
-#
-#   android {
-#       defaultConfig {
-#           externalNativeBuild { cmake { arguments "-DANDROID_STL=c++_shared" } }
-#       }
-#       buildFeatures { prefab = true }
-#   }
-#   dependencies {
-#       implementation("com.google.oboe:oboe:1.10.0") // check github.com/google/oboe/releases for newer
-#   }
-# ------------------------------------------------------------------------
