@@ -53,8 +53,13 @@ class MainActivity : ComponentActivity() {
     private var engineReceiverRegistered = false
     private var engineStartPending = false
 
-    override fun onStart() {
-        super.onStart()
+    // ==========================================
+    // 2. LIFECYCLE ENTRY POINT
+    // ==========================================
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+
         ContextCompat.registerReceiver(
             this,
             engineStateReceiver,
@@ -62,22 +67,6 @@ class MainActivity : ComponentActivity() {
             ContextCompat.RECEIVER_NOT_EXPORTED
         )
         engineReceiverRegistered = true
-    }
-
-    override fun onStop() {
-        if (engineReceiverRegistered) {
-            unregisterReceiver(engineStateReceiver)
-            engineReceiverRegistered = false
-        }
-        super.onStop()
-    }
-
-    // ==========================================
-    // 2. LIFECYCLE ENTRY POINT
-    // ==========================================
-
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
 
         requestRequiredPermissions()
 
@@ -97,6 +86,14 @@ class MainActivity : ComponentActivity() {
                 )
             }
         }
+    }
+
+    override fun onDestroy() {
+        if (engineReceiverRegistered) {
+            unregisterReceiver(engineStateReceiver)
+            engineReceiverRegistered = false
+        }
+        super.onDestroy()
     }
 
     // ==========================================
