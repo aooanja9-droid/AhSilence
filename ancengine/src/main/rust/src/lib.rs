@@ -16,6 +16,7 @@ struct Parameters {
     frequency_bits: AtomicU32,
     gain_bits: AtomicU32,
     phase_offset_bits: AtomicU32,
+    path_delay_bits: AtomicU32,
 }
 
 struct State {
@@ -58,6 +59,7 @@ impl Dsp {
                 frequency_bits: AtomicU32::new(0.0f32.to_bits()),
                 gain_bits: AtomicU32::new(0.5f32.to_bits()),
                 phase_offset_bits: AtomicU32::new(0.0f32.to_bits()),
+                path_delay_bits: AtomicU32::new(DEFAULT_DELAY as u32),
             },
             state: UnsafeCell::new(State {
                 sample_rate: sr, sine, cosine, phase: 0.0, weights: [0.0; 2],
@@ -76,6 +78,7 @@ impl Dsp {
         let hz = f32::from_bits(self.params.frequency_bits.load(Ordering::Relaxed));
         let gain = f32::from_bits(self.params.gain_bits.load(Ordering::Relaxed)).clamp(0.0, 1.0);
         let offset = f32::from_bits(self.params.phase_offset_bits.load(Ordering::Relaxed));
+        let path_delay = (self.params.path_delay_bits.load(Ordering::Relaxed) as usize).min(PATH_TAPS - 1);
         let sr = f32::from_bits(self.params.sample_rate_bits.load(Ordering::Relaxed));
         if sr.is_finite() && (8_000.0..=192_000.0).contains(&sr) { state.sample_rate = sr; }
 
@@ -100,7 +103,7 @@ impl Dsp {
 
             state.history_cos[state.history_head] = cos_ref;
             state.history_sin[state.history_head] = sin_ref;
-            let delayed = (state.history_head + PATH_TAPS - DEFAULT_DELAY) % PATH_TAPS;
+            let delayed = (state.history_head + PATH_TAPS - path_delay) % PATH_TAPS;
             let filtered_cos = state.history_cos[delayed];
             let filtered_sin = state.history_sin[delayed];
             state.history_head = (state.history_head + 1) % PATH_TAPS;
@@ -145,6 +148,13 @@ pub unsafe extern "C" fn ah_dsp_set_sample_rate(engine: *mut Dsp, sample_rate: f
         if sample_rate.is_finite() && (8_000.0..=192_000.0).contains(&sample_rate) {
             engine.params.sample_rate_bits.store(sample_rate.to_bits(), Ordering::Relaxed);
         }
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn ah_dsp_set_path_delay(engine: *mut Dsp, delay_samples: u32) {
+    if let Some(engine) = unsafe { engine.as_ref() } {
+        engine.params.path_delay_bits.store(delay_samples.min((PATH_TAPS - 1) as u32), Ordering::Relaxed);
     }
 }
 
