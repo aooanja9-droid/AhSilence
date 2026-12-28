@@ -4,10 +4,13 @@ import android.annotation.SuppressLint
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
+import android.os.SystemClock
 import com.bted.ahsilence.core.logging.AppLogger
 import com.bted.ahsilence.domain.port.AudioEngine
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /**
  * Adapter implementing [AudioEngine] by delegating the entire real-time hot
@@ -43,97 +46,124 @@ class NativeAudioDSP : AudioEngine {
     private val fftBufferSize = com.bted.ahsilence.core.constants.AudioConstants.FFT_BUFFER_SIZE
     private val fftEngine = FastFourier(fftBufferSize, preferredSampleRate)
 
-    private var nativeHandle: Long = 0L
+    @Volatile private var nativeHandle: Long = 0L
+    private val engineMutex = Mutex()
 
-    @SuppressLint("MissingPermission") // Handled at the UI/Manifest layer
-    override suspend fun captureAndAnalyzeEnv(durationSeconds: Int): Float = withContext(Dispatchers.IO) {
-        ensureEngineCreated()
-
-        val minBufferSize = AudioRecord.getMinBufferSize(
-            preferredSampleRate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT
-        )
-        if (minBufferSize == AudioRecord.ERROR || minBufferSize == AudioRecord.ERROR_BAD_VALUE) {
-            AppLogger.e("AudioRecord: Invalid buffer size for sample rate $preferredSampleRate")
-            return@withContext 0f
-        }
-
-        val record = try {
-            AudioRecord(
-                MediaRecorder.AudioSource.MIC,
-                preferredSampleRate,
-                AudioFormat.CHANNEL_IN_MONO,
-                AudioFormat.ENCODING_PCM_16BIT,
-                minBufferSize.coerceAtLeast(fftBufferSize * 2)
+    @SuppressLint("MissingPermission")
+    override suspend fun captureAndAnalyzeEnv(durationSeconds: Int): Float = engineMutex.withLock {
+        withContext(Dispatchers.IO) {
+            ensureEngineCreated()
+            val scanSeconds = durationSeconds.coerceIn(1, 30)
+            val minBufferSize = AudioRecord.getMinBufferSize(
+                preferredSampleRate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT
             )
-        } catch (e: Exception) {
-            AppLogger.e("Failed to create AudioRecord: ${e.message}")
-            return@withContext 0f
-        }
+            if (minBufferSize <= 0) {
+                AppLogger.e("AudioRecord: Invalid buffer size for sample rate $preferredSampleRate")
+                return@withContext 0f
+            }
 
-        if (record.state != AudioRecord.STATE_INITIALIZED) {
-            AppLogger.e("AudioRecord is uninitialized. Mic may be in use or permission not yet granted.")
-            try { record.release() } catch (_: Exception) {}
-            return@withContext 0f
-        }
+            val record = try {
+                AudioRecord(
+                    MediaRecorder.AudioSource.MIC,
+                    preferredSampleRate,
+                    AudioFormat.CHANNEL_IN_MONO,
+                    AudioFormat.ENCODING_PCM_16BIT,
+                    minBufferSize.coerceAtLeast(fftBufferSize * 2)
+                )
+            } catch (e: Exception) {
+                AppLogger.e("Failed to create AudioRecord: ${e.message}")
+                return@withContext 0f
+            }
 
-        val readBuffer = ShortArray(fftBufferSize)
-        var detectedFrequency = 0f
+            if (record.state != AudioRecord.STATE_INITIALIZED) {
+                AppLogger.e("AudioRecord is uninitialized. Check microphone permission and competing audio sessions.")
+                record.release()
+                return@withContext 0f
+            }
 
-        try {
-            AppLogger.d("Engine: Mic engaged for room analysis ($durationSeconds s)...")
-            record.startRecording()
+            val readBuffer = ShortArray(fftBufferSize)
+            var detectedFrequency = 0f
+            var readFailed = false
+            try {
+                AppLogger.d("Engine: Mic engaged for room analysis (${scanSeconds} s)...")
+                record.startRecording()
+                val startTimeMs = SystemClock.elapsedRealtime()
+                val totalDurationMs = scanSeconds * 1000L
+                var zeroReadCount = 0
 
-            val startTimeMs = System.currentTimeMillis()
-            val totalDurationMs = durationSeconds * 1000L
-            var zeroByteCount = 0
-
-            while (System.currentTimeMillis() - startTimeMs < totalDurationMs) {
-                var read = 0
-                while (read < fftBufferSize) {
-                    val result = record.read(readBuffer, read, fftBufferSize - read)
-                    if (result < 0) {
-                        AppLogger.e("CRITICAL: AudioRecord hardware failed with OS error code: $result")
-                        break
-                    } else if (result == 0) {
-                        zeroByteCount++
-                        if (zeroByteCount > com.bted.ahsilence.core.constants.AudioConstants.ZERO_READ_ESCAPE_THRESHOLD) {
-                            AppLogger.e("CRITICAL: Mic is engaged but returning 0 bytes. OS is blocking the stream.")
-                            break
+                while (!readFailed && SystemClock.elapsedRealtime() - startTimeMs < totalDurationMs) {
+                    var read = 0
+                    while (read < fftBufferSize) {
+                        val result = record.read(readBuffer, read, fftBufferSize - read)
+                        when {
+                            result < 0 -> {
+                                AppLogger.e("AudioRecord read failed with OS error code: $result")
+                                readFailed = true
+                                break
+                            }
+                            result == 0 -> {
+                                zeroReadCount++
+                                if (zeroReadCount > com.bted.ahsilence.core.constants.AudioConstants.ZERO_READ_ESCAPE_THRESHOLD) {
+                                    AppLogger.e("AudioRecord repeatedly returned zero samples; ending scan.")
+                                    readFailed = true
+                                    break
+                                }
+                                Thread.sleep(2)
+                            }
+                            else -> {
+                                read += result
+                                zeroReadCount = 0
+                            }
                         }
-                    } else {
-                        read += result
-                        zeroByteCount = 0
+                    }
+                    if (!readFailed && read == fftBufferSize) {
+                        val estimate = fftEngine.extractDominantFrequency(readBuffer)
+                        if (estimate > 0f) detectedFrequency = estimate
                     }
                 }
-
-                if (read == fftBufferSize) {
-                    detectedFrequency = fftEngine.extractDominantFrequency(readBuffer)
-                }
-
-                if (zeroByteCount > com.bted.ahsilence.core.constants.AudioConstants.ZERO_READ_ESCAPE_THRESHOLD) break
+            } catch (e: Exception) {
+                AppLogger.e("Exception during audio capture: ${e.message}")
+            } finally {
+                try { if (record.recordingState == AudioRecord.RECORDSTATE_RECORDING) record.stop() } catch (_: Exception) {}
+                try { record.release() } catch (_: Exception) {}
             }
-        } catch (e: Exception) {
-            AppLogger.e("Exception during audio capture: ${e.message}")
-        } finally {
-            try {
-                record.stop()
-            } catch (_: Exception) {}
-            try {
-                record.release()
-            } catch (_: Exception) {}
+
+            AppLogger.d("Engine: FFT complete. Handing ${detectedFrequency} Hz to the native tracker.")
+            if (nativeHandle != 0L) nativeSetFrequency(nativeHandle, detectedFrequency)
+            detectedFrequency
         }
-
-        AppLogger.d("Engine: FFT complete. Handing $detectedFrequency Hz to the native tracker.")
-        nativeSetFrequency(nativeHandle, detectedFrequency)
-        return@withContext detectedFrequency
     }
 
-    override fun startAntiNoiseEmission() {
-        ensureEngineCreated()
-        val started = nativeStart(nativeHandle)
-        AppLogger.d("Engine: native Oboe duplex stream started = $started")
+    override suspend fun startAntiNoiseEmission(): Boolean = engineMutex.withLock {
+        withContext(Dispatchers.IO) {
+            ensureEngineCreated()
+            val started = nativeStart(nativeHandle)
+            AppLogger.d("Engine: native Oboe/Rust DSP started = $started")
+            started
+        }
     }
 
+    @Synchronized
+    override fun stop() {
+        if (nativeHandle != 0L) nativeStop(nativeHandle)
+    }
+
+    @Synchronized
+    override fun release() {
+        if (nativeHandle != 0L) {
+            nativeStop(nativeHandle)
+            nativeDestroy(nativeHandle)
+            nativeHandle = 0L
+        }
+    }
+
+    @Synchronized
+    private fun ensureEngineCreated() {
+        if (nativeHandle == 0L) nativeHandle = nativeCreate(preferredSampleRate)
+        check(nativeHandle != 0L) { "Native audio engine allocation failed" }
+    }
+
+    @Synchronized
     override fun updateParameters(amplitudePercentage: Float, phaseDegrees: Float) {
         if (nativeHandle != 0L) {
             nativeUpdateParameters(nativeHandle, amplitudePercentage, phaseDegrees)
