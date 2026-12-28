@@ -143,6 +143,9 @@ class NativeAudioDSP : AudioEngine {
     }
 
     @Synchronized
+    override fun isRunning(): Boolean = nativeHandle != 0L && nativeIsRunning(nativeHandle)
+
+    @Synchronized
     override fun stop() {
         if (nativeHandle != 0L) nativeStop(nativeHandle)
     }
@@ -173,6 +176,7 @@ class NativeAudioDSP : AudioEngine {
     private external fun nativeCreate(sampleRate: Int): Long
     private external fun nativeStart(handle: Long): Boolean
     private external fun nativeStop(handle: Long)
+    private external fun nativeIsRunning(handle: Long): Boolean
     private external fun nativeSetFrequency(handle: Long, frequencyHz: Float)
     private external fun nativeUpdateParameters(handle: Long, gainPercent: Float, phaseDegrees: Float)
     private external fun nativeDestroy(handle: Long)
