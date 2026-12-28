@@ -45,11 +45,13 @@ class MainActivity : ComponentActivity() {
     private val engineStateReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             val active = intent?.getBooleanExtra(AudioConstants.EXTRA_ENGINE_ACTIVE, false) ?: false
+            engineStartPending = false
             viewModel.setPowerStatus(active)
         }
     }
 
     private var engineReceiverRegistered = false
+    private var engineStartPending = false
 
     override fun onStart() {
         super.onStart()
@@ -106,7 +108,8 @@ class MainActivity : ComponentActivity() {
      * so Android doesn't kill your DSP loop.
      */
     private fun onPowerToggle() {
-        if (viewModel.state.value.isEmitting) {
+        if (engineStartPending || viewModel.state.value.isEmitting) {
+            engineStartPending = false
             stopAcousticService()
             viewModel.setPowerStatus(false)
             return
@@ -116,6 +119,7 @@ class MainActivity : ComponentActivity() {
             requestRequiredPermissions()
             return
         }
+        engineStartPending = true
         startAcousticService()
     }
 
@@ -132,8 +136,10 @@ class MainActivity : ComponentActivity() {
                 startService(intent)
             }
         } catch (_: SecurityException) {
+            engineStartPending = false
             viewModel.setPowerStatus(false)
         } catch (_: IllegalStateException) {
+            engineStartPending = false
             viewModel.setPowerStatus(false)
         }
     }
