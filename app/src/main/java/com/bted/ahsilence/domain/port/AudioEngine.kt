@@ -5,5 +5,6 @@ interface AudioEngine {
     suspend fun startAntiNoiseEmission(): Boolean
     fun updateParameters(amplitudePercentage: Float, phaseDegrees: Float)
     fun stop()
+    fun isRunning(): Boolean
     fun release() {}
 }
