@@ -73,6 +73,7 @@ oboe::Result AncEngine::start() {
     }
 
     setInputStream(mInputStream.get());
+    mIsRunning.store(true, std::memory_order_release);
     result = oboe::FullDuplexStream::start();
     if (result != oboe::Result::OK) {
         LOGE("Unable to start duplex audio: %s", oboe::convertToText(result));
@@ -86,7 +87,6 @@ oboe::Result AncEngine::start() {
         return result;
     }
 
-    mIsRunning.store(true, std::memory_order_release);
     LOGI("Rust DSP + Oboe engine started @ %d Hz", mActualSampleRate);
     return oboe::Result::OK;
 }
