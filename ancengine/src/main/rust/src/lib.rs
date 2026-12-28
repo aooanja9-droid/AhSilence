@@ -254,6 +254,39 @@ mod tests {
     }
 
     #[test]
+    fn narrowband_controller_reduces_a_delayed_tone_in_simulation() {
+        let dsp = Dsp::new(48_000.0);
+        dsp.params.frequency_bits.store(120.0f32.to_bits(), Ordering::Relaxed);
+        let total = 96_000usize;
+        let block = 64usize;
+        let mut physical_output_history = [0.0f32; PATH_TAPS];
+        let mut input = [0.0f32; 64];
+        let mut output = [0.0f32; 64];
+        let mut squared_error = Vec::with_capacity(total);
+
+        for start in (0..total).step_by(block) {
+            for i in 0..block {
+                let n = start + i;
+                let desired = 0.1 * (TAU * 120.0 * n as f32 / 48_000.0).sin();
+                let delayed_output = if n >= DEFAULT_DELAY {
+                    physical_output_history[(n - DEFAULT_DELAY) % PATH_TAPS]
+                } else { 0.0 };
+                input[i] = desired + delayed_output;
+            }
+            dsp.process(&input, &mut output);
+            for i in 0..block {
+                let n = start + i;
+                squared_error.push(input[i] * input[i]);
+                physical_output_history[n % PATH_TAPS] = output[i];
+            }
+        }
+
+        let first_half = squared_error[..total / 2].iter().sum::<f32>() / (total / 2) as f32;
+        let second_half = squared_error[total / 2..].iter().sum::<f32>() / (total / 2) as f32;
+        assert!(second_half < first_half * 0.2, "error did not converge: {first_half} -> {second_half}");
+    }
+
+    #[test]
     fn extreme_frequency_keeps_phase_finite_and_bounded() {
         let dsp = Dsp::new(48_000.0);
         dsp.params.frequency_bits.store(1.0e30f32.to_bits(), Ordering::Relaxed);
