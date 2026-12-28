@@ -11,7 +11,7 @@ const MAX_OUTPUT: f32 = 0.25;
 const EPSILON: f32 = 1.0e-6;
 
 pub struct Dsp {
-    sample_rate: f32,
+    sample_rate_bits: AtomicU32,
     sine: [f32; TABLE_SIZE],
     cosine: [f32; TABLE_SIZE],
     phase: f64,
@@ -37,7 +37,7 @@ impl Dsp {
             cosine[i] = angle.cos();
         }
         Self {
-            sample_rate: sr, sine, cosine, phase: 0.0,
+            sample_rate_bits: AtomicU32::new(sr.to_bits()), sine, cosine, phase: 0.0,
             frequency_bits: AtomicU32::new(0.0f32.to_bits()),
             gain_bits: AtomicU32::new(0.5f32.to_bits()),
             phase_offset_bits: AtomicU32::new(0.0f32.to_bits()),
@@ -75,7 +75,8 @@ impl Dsp {
         let offset = f32::from_bits(self.phase_offset_bits.load(Ordering::Relaxed));
         let valid_hz = if hz.is_finite() { hz.clamp(0.0, self.sample_rate * 0.45) } else { 0.0 };
         let phase_offset = if offset.is_finite() { offset.clamp(-TAU, TAU) } else { 0.0 };
-        let increment = valid_hz as f64 * TABLE_SIZE as f64 / self.sample_rate as f64;
+        let sample_rate = f32::from_bits(self.sample_rate_bits.load(Ordering::Relaxed)).max(8_000.0);
+        let increment = valid_hz as f64 * TABLE_SIZE as f64 / sample_rate as f64;
         let offset_steps = phase_offset as f64 * TABLE_SIZE as f64 / TAU as f64;
 
         for i in 0..frames {
@@ -113,6 +114,15 @@ pub unsafe extern "C" fn ah_dsp_destroy(engine: *mut Dsp) {
     if !engine.is_null() {
         // SAFETY: caller passes a pointer returned by ah_dsp_create exactly once.
         drop(unsafe { Box::from_raw(engine) });
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn ah_dsp_set_sample_rate(engine: *mut Dsp, sample_rate: f32) {
+    if let Some(engine) = unsafe { engine.as_ref() } {
+        if sample_rate.is_finite() && (8_000.0..=192_000.0).contains(&sample_rate) {
+            engine.sample_rate_bits.store(sample_rate.to_bits(), Ordering::Relaxed);
+        }
     }
 }
 
