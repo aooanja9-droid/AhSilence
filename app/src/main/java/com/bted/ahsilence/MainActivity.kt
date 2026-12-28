@@ -106,17 +106,17 @@ class MainActivity : ComponentActivity() {
      * so Android doesn't kill your DSP loop.
      */
     private fun onPowerToggle() {
-        val isNowEmitting = viewModel.togglePowerStatus()
-        if (isNowEmitting) {
-            if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-                viewModel.setPowerStatus(false)
-                requestRequiredPermissions()
-                return
-            }
-            startAcousticService()
-        } else {
+        if (viewModel.state.value.isEmitting) {
             stopAcousticService()
+            viewModel.setPowerStatus(false)
+            return
         }
+
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestRequiredPermissions()
+            return
+        }
+        startAcousticService()
     }
 
     private fun startAcousticService() {
