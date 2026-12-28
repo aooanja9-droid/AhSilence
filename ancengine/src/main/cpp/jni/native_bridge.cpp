@@ -30,6 +30,13 @@ Java_com_bted_ahsilence_data_engine_NativeAudioDSP_nativeStart(
     return (engine != nullptr && engine->start() == oboe::Result::OK) ? JNI_TRUE : JNI_FALSE;
 }
 
+JNIEXPORT jboolean JNICALL
+Java_com_bted_ahsilence_data_engine_NativeAudioDSP_nativeIsRunning(
+        JNIEnv * /*env*/, jobject /*thiz*/, jlong handle) {
+    AncEngine *engine = toEngine(handle);
+    return (engine != nullptr && engine->isRunning()) ? JNI_TRUE : JNI_FALSE;
+}
+
 JNIEXPORT void JNICALL
 Java_com_bted_ahsilence_data_engine_NativeAudioDSP_nativeStop(
         JNIEnv * /*env*/, jobject /*thiz*/, jlong handle) {
