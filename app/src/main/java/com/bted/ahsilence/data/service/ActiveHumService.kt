@@ -17,6 +17,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 
 class ActiveHumService : Service() {
@@ -49,7 +51,18 @@ class ActiveHumService : Service() {
                         false
                     }
                     sendEngineState(started)
-                    if (!started) {
+                    if (started) {
+                        while (serviceScope.isActive && engine.isRunning()) {
+                            delay(400)
+                        }
+                        if (serviceScope.isActive) {
+                            sendEngineState(false)
+                            withContext(Dispatchers.Main) {
+                                stopForeground(STOP_FOREGROUND_REMOVE)
+                                stopSelf(startId)
+                            }
+                        }
+                    } else {
                         withContext(Dispatchers.Main) {
                             stopForeground(STOP_FOREGROUND_REMOVE)
                             stopSelf(startId)
