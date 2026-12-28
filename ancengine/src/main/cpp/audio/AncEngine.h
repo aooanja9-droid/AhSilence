@@ -4,6 +4,7 @@
 #include <atomic>
 #include <cstdint>
 #include <memory>
+#include <mutex>
 
 #include "../dsp/rust_dsp.h"
 
@@ -34,6 +35,7 @@ private:
     std::shared_ptr<oboe::AudioStream> mOutputStream;
     std::shared_ptr<oboe::AudioStream> mInputStream;
     Dsp *mDsp = nullptr;
+    std::mutex mLifecycleMutex;
     std::atomic<bool> mIsRunning{false};
 };
 
