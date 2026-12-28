@@ -24,6 +24,8 @@ struct State {
     sine: [f32; TABLE_SIZE],
     cosine: [f32; TABLE_SIZE],
     phase: f64,
+    current_gain: f32,
+    current_phase_offset: f32,
     weights: [f32; 2],
     history_cos: [f32; PATH_TAPS],
     history_sin: [f32; PATH_TAPS],
@@ -62,7 +64,8 @@ impl Dsp {
                 path_delay_bits: AtomicU32::new(DEFAULT_DELAY as u32),
             },
             state: UnsafeCell::new(State {
-                sample_rate: sr, sine, cosine, phase: 0.0, weights: [0.0; 2],
+                sample_rate: sr, sine, cosine, phase: 0.0, current_gain: 0.5,
+                current_phase_offset: 0.0, weights: [0.0; 2],
                 history_cos: [0.0; PATH_TAPS], history_sin: [0.0; PATH_TAPS],
                 history_head: 0, step_size: 0.005,
             }),
@@ -76,26 +79,34 @@ impl Dsp {
         let state = unsafe { &mut *self.state.get() };
         let frames = input.len().min(output.len());
         let hz = f32::from_bits(self.params.frequency_bits.load(Ordering::Relaxed));
-        let gain = f32::from_bits(self.params.gain_bits.load(Ordering::Relaxed)).clamp(0.0, 1.0);
-        let offset = f32::from_bits(self.params.phase_offset_bits.load(Ordering::Relaxed));
+        let target_gain = f32::from_bits(self.params.gain_bits.load(Ordering::Relaxed)).clamp(0.0, 1.0);
+        let target_offset = f32::from_bits(self.params.phase_offset_bits.load(Ordering::Relaxed));
+        let safe_target_offset = if target_offset.is_finite() { target_offset.clamp(-TAU, TAU) } else { 0.0 };
         let path_delay = (self.params.path_delay_bits.load(Ordering::Relaxed) as usize).min(PATH_TAPS - 1);
         let sr = f32::from_bits(self.params.sample_rate_bits.load(Ordering::Relaxed));
         if sr.is_finite() && (8_000.0..=192_000.0).contains(&sr) { state.sample_rate = sr; }
 
+        if frames == 0 { output.fill(0.0); return; }
         let valid_hz = if hz.is_finite() { hz.clamp(0.0, state.sample_rate * 0.45) } else { 0.0 };
-        let phase_offset = if offset.is_finite() { offset.clamp(-TAU, TAU) } else { 0.0 };
         let increment = valid_hz as f64 * TABLE_SIZE as f64 / state.sample_rate as f64;
-        let offset_steps = phase_offset as f64 * TABLE_SIZE as f64 / TAU as f64;
+        let gain_step = (target_gain - state.current_gain) / frames as f32;
+        let phase_delta = (safe_target_offset - state.current_phase_offset + TAU * 0.5)
+            .rem_euclid(TAU) - TAU * 0.5;
+        let phase_step = phase_delta / frames as f32;
 
         for i in 0..frames {
+            state.current_gain = (state.current_gain + gain_step).clamp(0.0, 1.0);
+            state.current_phase_offset += phase_step;
+            state.current_phase_offset = (state.current_phase_offset + TAU).rem_euclid(TAU);
+            let offset_steps = state.current_phase_offset as f64 * TABLE_SIZE as f64 / TAU as f64;
             let read_phase = (state.phase + offset_steps).rem_euclid(TABLE_SIZE as f64);
             let index = read_phase as usize;
             let next = (index + 1) & (TABLE_SIZE - 1);
             let frac = (read_phase - index as f64) as f32;
             let base_cos = state.cosine[index] + (state.cosine[next] - state.cosine[index]) * frac;
             let base_sin = state.sine[index] + (state.sine[next] - state.sine[index]) * frac;
-            let cos_ref = base_cos * gain;
-            let sin_ref = base_sin * gain;
+            let cos_ref = base_cos * state.current_gain;
+            let sin_ref = base_sin * state.current_gain;
 
             let y = (state.weights[0] * cos_ref + state.weights[1] * sin_ref)
                 .clamp(-MAX_OUTPUT, MAX_OUTPUT);
