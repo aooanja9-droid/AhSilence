@@ -8,6 +8,7 @@ import com.bted.ahsilence.core.logging.AppLogger
 import com.bted.ahsilence.domain.model.AcousticState
 import com.bted.ahsilence.domain.port.AudioEngine
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -27,6 +28,8 @@ class ControlViewModel : ViewModel() {
     private val _state = MutableStateFlow(AcousticState())
     val state: StateFlow<AcousticState> = _state.asStateFlow()
 
+    private var analysisJob: Job? = null
+
     init {
         // Automatically scan the room when the app is first opened
         analyzeEnvironment()
@@ -36,8 +39,9 @@ class ControlViewModel : ViewModel() {
      * Captures ambient audio on a background thread to find the dominant hum.
      * The UI will automatically update when the math is finished.
      */
-    private fun analyzeEnvironment() {
-        viewModelScope.launch(Dispatchers.IO) {
+    fun analyzeEnvironment() {
+        if (analysisJob?.isActive == true) return
+        analysisJob = viewModelScope.launch(Dispatchers.IO) {
             AppLogger.d("ViewModel: Starting ${AudioConstants.AMBIENT_SCAN_DURATION_SECONDS}-second room analysis...")
             val frequency = engine.captureAndAnalyzeEnv(
                 durationSeconds = AudioConstants.AMBIENT_SCAN_DURATION_SECONDS
