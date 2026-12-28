@@ -12,9 +12,11 @@ object AudioConstants {
     const val ACTION_START: String = "com.bted.ahsilence.START_EMISSION"
     const val ACTION_UPDATE_PARAMS: String = "com.bted.ahsilence.UPDATE_PARAMS"
     const val ACTION_STOP: String = "com.bted.ahsilence.STOP_EMISSION"
+    const val ACTION_ENGINE_STATE: String = "com.bted.ahsilence.ENGINE_STATE"
 
     const val EXTRA_AMPLITUDE: String = "EXTRA_AMPLITUDE"
     const val EXTRA_PHASE: String = "EXTRA_PHASE"
+    const val EXTRA_ENGINE_ACTIVE: String = "EXTRA_ENGINE_ACTIVE"
 
     const val DEFAULT_AMPLITUDE_PERCENT: Float = 50f
     const val DEFAULT_PHASE_DEGREES: Float = 180f
