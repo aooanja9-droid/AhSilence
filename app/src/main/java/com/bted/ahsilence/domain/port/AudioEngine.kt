@@ -2,7 +2,7 @@ package com.bted.ahsilence.domain.port
 
 interface AudioEngine {
     suspend fun captureAndAnalyzeEnv(durationSeconds: Int): Float
-    fun startAntiNoiseEmission()
+    suspend fun startAntiNoiseEmission(): Boolean
     fun updateParameters(amplitudePercentage: Float, phaseDegrees: Float)
     fun stop()
     fun release() {}
