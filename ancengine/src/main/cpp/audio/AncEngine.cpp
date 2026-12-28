@@ -21,6 +21,7 @@ AncEngine::~AncEngine() {
 }
 
 oboe::Result AncEngine::start() {
+    std::lock_guard<std::mutex> lifecycleLock(mLifecycleMutex);
     if (mIsRunning.load(std::memory_order_acquire)) return oboe::Result::OK;
     if (!mDsp) return oboe::Result::ErrorInternal;
 
@@ -92,6 +93,7 @@ oboe::Result AncEngine::start() {
 }
 
 oboe::Result AncEngine::stop() {
+    std::lock_guard<std::mutex> lifecycleLock(mLifecycleMutex);
     const bool wasRunning = mIsRunning.exchange(false, std::memory_order_acq_rel);
     oboe::Result result = oboe::Result::OK;
     if (wasRunning) result = oboe::FullDuplexStream::stop();
