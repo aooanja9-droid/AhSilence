@@ -14,7 +14,7 @@ val compileRustDsp by tasks.registering(Exec::class) {
         "-t", "arm64-v8a",
         "-t", "armeabi-v7a",
         "-t", "x86_64",
-        "build", "--release"
+        "build", "--release", "--locked"
     )
     inputs.dir(layout.projectDirectory.dir("src/main/rust"))
     outputs.dir(rustTargetDir)
