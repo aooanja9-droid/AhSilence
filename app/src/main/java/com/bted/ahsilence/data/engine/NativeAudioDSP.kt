@@ -43,7 +43,7 @@ class NativeAudioDSP : AudioEngine {
     // since AncEngine re-queries the real negotiated rate after opening.
     private val preferredSampleRate = com.bted.ahsilence.core.constants.AudioConstants.SAMPLE_RATE
     private val fftBufferSize = com.bted.ahsilence.core.constants.AudioConstants.FFT_BUFFER_SIZE
-    private val fftEngine = FastFourier(fftBufferSize, preferredSampleRate)
+    private var fftEngine = FastFourier(fftBufferSize, preferredSampleRate)
 
     @Volatile private var nativeHandle: Long = 0L
     private val engineMutex = Mutex()
@@ -53,23 +53,29 @@ class NativeAudioDSP : AudioEngine {
         withContext(Dispatchers.IO) {
             ensureEngineCreated()
             val scanSeconds = durationSeconds.coerceIn(1, 30)
-            val minBufferSize = try {
-                AudioRecord.getMinBufferSize(
-                    preferredSampleRate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT
-                )
-            } catch (error: Exception) {
-                AppLogger.e("Unable to query microphone buffer size: ${error.message}")
+            val supportedCapture = listOf(preferredSampleRate, 44_100, 32_000, 16_000)
+                .distinct()
+                .firstNotNullOfOrNull { rate ->
+                    try {
+                        AudioRecord.getMinBufferSize(
+                            rate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT
+                        ).takeIf { it > 0 }?.let { rate to it }
+                    } catch (_: Exception) {
+                        null
+                    }
+                }
+            if (supportedCapture == null) {
+                AppLogger.e("No supported microphone sample rate was found.")
                 return@withContext 0f
             }
-            if (minBufferSize <= 0) {
-                AppLogger.e("AudioRecord: Invalid buffer size for sample rate $preferredSampleRate")
-                return@withContext 0f
-            }
+            val scanSampleRate = supportedCapture.first
+            val minBufferSize = supportedCapture.second
+            fftEngine = FastFourier(fftBufferSize, scanSampleRate)
 
             val record = try {
                 AudioRecord(
                     MediaRecorder.AudioSource.MIC,
-                    preferredSampleRate,
+                    scanSampleRate,
                     AudioFormat.CHANNEL_IN_MONO,
                     AudioFormat.ENCODING_PCM_16BIT,
                     minBufferSize.coerceAtLeast(fftBufferSize * 2)
