@@ -123,7 +123,8 @@ class ActiveHumService : Service() {
             startForeground(
                 AudioConstants.NOTIFICATION_ID,
                 notification,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE or
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
             )
         } else {
             startForeground(AudioConstants.NOTIFICATION_ID, notification)
